@@ -15,6 +15,7 @@
   --fg:#1c1f2e; --muted:#596077;
   --accent:#d1336b; --accent-fg:#ffffff; --accent-soft:#fbe4ec;
   --ok:#1b8a5e; --danger:#b83227; --focus:#3556d8;
+  --k-blue:#3b6fd8; --k-pink:#d1336b; --k-purple:#8b4fd0; --k-amber:#c77a00; --k-teal:#118a8a; --k-green:#1b8a5e; --k-gray:#6b7185; --k-red:#c8402f;
   --font-ui:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
   --font-head:"Zen Kaku Gothic New","Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
   color-scheme:light;
@@ -25,6 +26,7 @@
     --fg:#e8eaf3; --muted:#9ba2b8;
     --accent:#ff6f9d; --accent-fg:#2a1020; --accent-soft:#3b2230;
     --ok:#4fd29c; --danger:#ff8d7e; --focus:#93a9ff; color-scheme:dark;
+    --k-blue:#7da2ff; --k-pink:#ff7aa5; --k-purple:#b99aff; --k-amber:#f0b24a; --k-teal:#4cd0d0; --k-green:#4fd29c; --k-gray:#9ba2b8; --k-red:#ff8a78;
   }
 }
 :root[data-theme="dark"]{
@@ -32,6 +34,7 @@
   --fg:#e8eaf3; --muted:#9ba2b8;
   --accent:#ff6f9d; --accent-fg:#2a1020; --accent-soft:#3b2230;
   --ok:#4fd29c; --danger:#ff8d7e; --focus:#93a9ff; color-scheme:dark;
+  --k-blue:#7da2ff; --k-pink:#ff7aa5; --k-purple:#b99aff; --k-amber:#f0b24a; --k-teal:#4cd0d0; --k-green:#4fd29c; --k-gray:#9ba2b8; --k-red:#ff8a78;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -102,6 +105,10 @@ th.c-check,td.c-check{text-align:center;width:1%;white-space:nowrap}
 td.name{font-weight:500;min-width:180px}
 .ck{display:inline-flex;padding:6px;cursor:pointer}
 .ck input{width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.chip{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;line-height:1.7;white-space:nowrap;
+  background:color-mix(in srgb,var(--k) 16%,transparent);color:color-mix(in srgb,var(--k) 62%,var(--fg));border:1px solid color-mix(in srgb,var(--k) 38%,transparent)}
+.k-blue{--k:var(--k-blue)} .k-pink{--k:var(--k-pink)} .k-purple{--k:var(--k-purple)} .k-amber{--k:var(--k-amber)}
+.k-teal{--k:var(--k-teal)} .k-green{--k:var(--k-green)} .k-gray{--k:var(--k-gray)} .k-red{--k:var(--k-red)}
 .mark{display:inline-block;min-width:20px;font-weight:700}
 .mark.yes{color:var(--ok)}
 .mark.no{color:var(--muted);font-weight:400}
@@ -202,16 +209,18 @@ const SEC = {
     cols: [
       {id: 'year', name: '年', type: 'select', meta: true},
       {id: 'name', name: 'イベント名', type: 'text', main: true},
-      {id: 'cat', name: 'カテゴリ', type: 'select', meta: true},
-      {id: 'archive', name: 'アーカイブ', type: 'select', meta: true},
-      {id: 'story', name: 'ストーリーライン', type: 'select', meta: true}
+      {id: 'cat', name: 'カテゴリ', type: 'select', meta: true,
+        chips: {'通常イベント': 'k-blue', '大型イベント': 'k-pink', 'コラボイベント': 'k-purple', '周年イベント': 'k-amber', 'ミニイベント': 'k-teal'}},
+      {id: 'archive', name: 'アーカイブ', type: 'select', meta: true, chips: {'有': 'k-green', '無': 'k-gray'}},
+      {id: 'story', name: 'ストーリーライン', type: 'select', meta: true, chips: {'有': 'k-blue', '無': 'k-gray'}}
     ],
     checks: [{id: 'ev', name: '既読'}]
   },
   chars: {
     label: '個人エピソード', rows: D.chars, groups: ['company', 'squad'], defGroup: 'company',
     cols: [
-      {id: 'company', name: '所属企業', type: 'select', meta: true},
+      {id: 'company', name: '所属企業', type: 'select', meta: true,
+        chips: {'エリシオン': 'k-red', 'ミシリス': 'k-amber', 'テトラ': 'k-blue', 'ピルグリム': 'k-teal', 'アブノーマル': 'k-purple'}},
       {id: 'squad', name: '所属部隊', type: 'select', meta: true},
       {id: 'name', name: 'ニケ名', type: 'text', main: true}
     ],
@@ -219,6 +228,15 @@ const SEC = {
   }
 };
 const CHECK_IDS = ['ev', 'own', 'ep'];
+/* 色付きラベル。chips に無い新しい値（data.js に追加した新カテゴリなど）も、値ごとに自動で色が決まります */
+const AUTO_KS = ['k-blue', 'k-pink', 'k-purple', 'k-amber', 'k-teal', 'k-green', 'k-red'];
+function cellValHtml(col, v){
+  v = v == null ? '' : String(v);
+  if(!col.chips || v === '') return esc(v);
+  let k = col.chips[v];
+  if(!k){ let h = 0; for(const ch of v) h = (h * 31 + ch.codePointAt(0)) >>> 0; k = AUTO_KS[h % AUTO_KS.length]; }
+  return `<span class="chip ${k}">${esc(v)}</span>`;
+}
 
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -498,7 +516,7 @@ function renderTable(){
   const nCols = sec.cols.length + sec.checks.length + 1;
   const doneCol = sec.checks[sec.checks.length - 1];
   const rowH = r => `<tr class="row${view.checks[doneCol.id].has(r.k) ? ' done' : ''}"><td class="n">${idx.get(r.k) + 1}</td>${
-    sec.cols.map(c => `<td class="${c.main ? 'name' : 'meta'}" data-label="${esc(c.name)}">${esc(r[c.id] || '')}</td>`).join('')}${
+    sec.cols.map(c => `<td class="${c.main ? 'name' : 'meta'}" data-label="${esc(c.name)}">${cellValHtml(c, r[c.id])}</td>`).join('')}${
     sec.checks.map(c => checkCell(c, r)).join('')}</tr>`;
   const head = `<thead><tr><th class="n">#</th>${sec.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}${sec.checks.map(c => `<th class="c-check">${esc(c.name)}</th>`).join('')}</tr></thead>`;
   let body = '';
