@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NIKKE チェックリスト</title>
+<meta name="description" content="勝利の女神：NIKKEのイベント既読と、ニケの所持・個人エピソード既読をチェックして、結果を共有できる非公式ファンツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* Layout: 上部バー(名前・ログイン)の下に、イベント/個人エピソードの切り替え→進捗→絞り込み→表。マイページと公開ページも同じ枠の中身を差し替える。スマホでは表が行ごとのカードになる。 */
+:root{
+  --bg:#f3f4f8; --surface:#ffffff; --surface-2:#eaecf3; --line:#d8dbe6;
+  --fg:#1c1f2e; --muted:#596077;
+  --accent:#d1336b; --accent-fg:#ffffff; --accent-soft:#fbe4ec;
+  --ok:#1b8a5e; --danger:#b83227; --focus:#3556d8;
+  --font-ui:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+  --font-head:"Zen Kaku Gothic New","Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#12141c; --surface:#1b1e2a; --surface-2:#252939; --line:#343a4e;
+    --fg:#e8eaf3; --muted:#9ba2b8;
+    --accent:#ff6f9d; --accent-fg:#2a1020; --accent-soft:#3b2230;
+    --ok:#4fd29c; --danger:#ff8d7e; --focus:#93a9ff; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12141c; --surface:#1b1e2a; --surface-2:#252939; --line:#343a4e;
+  --fg:#e8eaf3; --muted:#9ba2b8;
+  --accent:#ff6f9d; --accent-fg:#2a1020; --accent-soft:#3b2230;
+  --ok:#4fd29c; --danger:#ff8d7e; --focus:#93a9ff; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.6;
+  padding-block:max(20px,env(safe-area-inset-top,0px)) calc(48px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.topbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.topbar h1{font-family:var(--font-head);font-weight:700;font-size:22px;margin:0;line-height:1.3}
+.topbar h1 a{color:inherit;text-decoration:none}
+.topbar p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.navlink{padding:6px 10px;border-radius:8px;text-decoration:none;color:var(--fg);border:1px solid var(--line);background:var(--surface)}
+.navlink:hover{border-color:var(--muted)}
+.who{color:var(--muted);font-size:13px}
+.sync{font-size:12px;color:var(--muted)}
+.sync.error{color:var(--danger)}
+.sync.saved{color:var(--ok)}
+
+.btn{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 12px;line-height:1.4;display:inline-block;text-decoration:none;color:var(--fg)}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:500}
+.btn.danger{color:var(--danger)}
+.btn.danger[data-armed]{background:var(--danger);border-color:var(--danger);color:var(--surface)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.icon{background:none;border:0;border-radius:6px;padding:4px 8px;color:var(--muted)}
+.icon:hover{background:var(--surface-2);color:var(--fg)}
+
+/* section tabs */
+.stabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.stab{flex:0 0 auto;display:flex;align-items:baseline;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 14px;white-space:nowrap;font-weight:500}
+.stab small{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums;font-size:12px}
+.stab[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.stab[aria-pressed="true"] small{color:inherit;opacity:.85}
+
+.boardhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.boardhead .who-h{font-family:var(--font-head);font-size:20px;font-weight:700;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.progress{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.meter{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.meter-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.meter-top b{font-variant-numeric:tabular-nums;font-size:18px;font-family:var(--font-head)}
+.meter-top b small{font-size:12px;color:var(--muted);font-weight:400}
+.meter-top span{color:var(--muted);font-size:13px}
+.bar{height:6px;background:var(--surface-2);border-radius:99px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.mcard .meter{background:var(--bg)}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.filters label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted);min-width:0}
+.filters input,.filters select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;max-width:200px;color:var(--fg);font-size:14px}
+.filters input[type=search]{width:200px}
+.filters .count{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;align-self:center}
+
+.tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:78vh}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;z-index:2;background:var(--surface-2);text-align:left;font-weight:500;font-size:12px;color:var(--muted);padding:8px 10px;white-space:nowrap}
+td{padding:6px 10px;border-top:1px solid var(--line);vertical-align:middle}
+td.n{color:var(--muted);font-size:12px;text-align:right;width:1%;font-variant-numeric:tabular-nums}
+th.c-check,td.c-check{text-align:center;width:1%;white-space:nowrap}
+td.name{font-weight:500;min-width:180px}
+.ck{display:inline-flex;padding:6px;cursor:pointer}
+.ck input{width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer}
+.mark{display:inline-block;min-width:20px;font-weight:700}
+.mark.yes{color:var(--ok)}
+.mark.no{color:var(--muted);font-weight:400}
+tr.group td{background:var(--surface-2);padding:0}
+.gtoggle{width:100%;text-align:left;background:none;border:0;padding:7px 12px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-weight:500}
+.gtoggle .arrow{display:inline-block;width:1em;color:var(--muted)}
+.gtoggle .gc{color:var(--muted);font-weight:400;font-size:12px;font-variant-numeric:tabular-nums}
+tr.row:hover td{background:color-mix(in srgb,var(--accent-soft) 35%,transparent)}
+tr.row.done td.name{color:var(--muted)}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+
+.page-h{font-family:var(--font-head);font-size:20px;margin:0}
+.sec{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sec h3{margin:0;font-size:15px;font-family:var(--font-head)}
+.sec p{margin:0;color:var(--muted);font-size:13px}
+.muted{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.mcard{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.mcard b{font-weight:700}
+.form-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.form-row label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.form-row input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;width:min(280px,100%)}
+.copyrow{display:flex;gap:8px;flex-wrap:wrap}
+.copyrow input{flex:1 1 260px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px}
+
+.hero{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:40px 20px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.hero p{margin:0;color:var(--muted)}
+.foot{color:var(--muted);font-size:12px;line-height:1.7;display:flex;flex-direction:column;gap:4px}
+.warn{color:var(--danger)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:99px;z-index:80;font-size:13px;max-width:90vw}
+
+.overlay{position:fixed;inset:0;background:rgba(10,12,20,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;
+  padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-y:auto}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:14px;width:min(640px,100%);margin-block:auto;display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
+.m-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+.m-head h2{margin:0;font-family:var(--font-head);font-size:18px}
+.m-body{padding:4px 16px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.m-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid var(--line)}
+.m-body p{margin:0;color:var(--muted);font-size:13px}
+.m-body .fld,.m-body textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;width:100%}
+.m-body textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;resize:vertical}
+.m-body label.l{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.m-body h4{margin:0;font-size:14px}
+.seg{display:flex;gap:4px;background:var(--surface-2);border-radius:10px;padding:3px}
+.seg button{flex:1;background:none;border:0;border-radius:8px;padding:6px}
+.seg button[aria-pressed="true"]{background:var(--surface);font-weight:700}
+.msg{font-size:13px;min-height:1.4em}
+.msg.err{color:var(--danger)}
+.msg.ok{color:var(--ok)}
+
+@media (max-width:640px){
+  body{padding-top:max(14px,env(safe-area-inset-top,0px))}
+  .tablewrap{border:0;background:none;overflow:visible;max-height:none}
+  table,tbody{display:block}
+  thead{display:none}
+  tr.row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}
+  tr.row td{display:block;border:0;padding:0}
+  tr.row td.n{display:none}
+  tr.row td.name{flex:1 1 100%;min-width:0;font-size:15px}
+  tr.row td.meta{font-size:12px;color:var(--muted)}
+  tr.row td.c-check{width:auto;margin-left:auto}
+  tr.row td.c-check::before{content:attr(data-label);font-size:11px;color:var(--muted);margin-right:2px}
+  tr.row td.c-check + td.c-check{margin-left:0}
+  tr.group{display:block;margin:10px 0 6px}
+  tr.group td{display:block;border:0;border-radius:8px}
+}
+@media (prefers-reduced-motion:no-preference){ .bar i{transition:width .25s ease} }
+</style>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar" id="hdr"></header>
+  <main id="main"></main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="ダイアログ"></div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+const D = window.NIKKE_DATA || {events: [], chars: [], updated: ''};
+const CFG = window.CHECKLIST_CONFIG || {};
+const cloudEnabled = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient);
+const sb = cloudEnabled ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
+const EMAIL_DOMAIN = CFG.EMAIL_DOMAIN || 'users.checklist.example.com';
+const LS_KEY = 'nikke-checklist.v1';
+
+/* ---------- 画面の定義（ここがこのページの「中身」） ---------- */
+const SEC = {
+  events: {
+    label: 'イベント', rows: D.events, groups: ['year', 'cat'], defGroup: 'year',
+    cols: [
+      {id: 'year', name: '年', type: 'select', meta: true},
+      {id: 'name', name: 'イベント名', type: 'text', main: true},
+      {id: 'cat', name: 'カテゴリ', type: 'select', meta: true},
+      {id: 'archive', name: 'アーカイブ', type: 'select', meta: true},
+      {id: 'story', name: 'ストーリーライン', type: 'select', meta: true}
+    ],
+    checks: [{id: 'ev', name: '既読'}]
+  },
+  chars: {
+    label: '個人エピソード', rows: D.chars, groups: ['company', 'squad'], defGroup: 'company',
+    cols: [
+      {id: 'company', name: '所属企業', type: 'select', meta: true},
+      {id: 'squad', name: '所属部隊', type: 'select', meta: true},
+      {id: 'name', name: 'ニケ名', type: 'text', main: true}
+    ],
+    checks: [{id: 'own', name: '所持'}, {id: 'ep', name: '既読'}]
+  }
+};
+const CHECK_IDS = ['ev', 'own', 'ep'];
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uniq = a => [...new Set(a.filter(x => x !== '' && x != null))];
+let toastTimer;
+function toast(t){ const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, 3500); }
+
+/* ---------- チェック状態 ---------- */
+const emptyChecks = () => ({ev: new Set(), own: new Set(), ep: new Set()});
+const ser = c => ({ev: [...c.ev], own: [...c.own], ep: [...c.ep]});
+function deser(o){
+  const c = emptyChecks();
+  if(o && typeof o === 'object') for(const id of CHECK_IDS) if(Array.isArray(o[id])) o[id].forEach(k => { if(typeof k === 'string') c[id].add(k); });
+  return c;
+}
+const countAny = c => CHECK_IDS.reduce((n, id) => n + c[id].size, 0);
+function mergeInto(dst, src){ for(const id of CHECK_IDS) src[id].forEach(k => dst[id].add(k)); }
+function countIn(secKey, checkId, checks){
+  const s = checks[checkId]; let n = 0;
+  for(const r of SEC[secKey].rows) if(s.has(r.k)) n++;
+  return n;
+}
+const meterHtml = (name, n, total) => {
+  const pct = total ? Math.round(n / total * 100) : 0;
+  return `<div class="meter"><div class="meter-top"><span>${esc(name)}</span><b>${n}<small> / ${total}（${pct}%）</small></b></div>
+    <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(name)}"><i style="width:${pct}%"></i></div></div>`;
+};
+function summaryText(checks, url){
+  const lines = ['【NIKKE チェックリスト】'];
+  for(const [sk, sec] of Object.entries(SEC)){
+    const t = sec.rows.length;
+    lines.push(sec.label + '　' + sec.checks.map(c => { const n = countIn(sk, c.id, checks); return `${c.name} ${n}/${t}（${t ? Math.round(n / t * 100) : 0}%）`; }).join(' ／ '));
+  }
+  if(url) lines.push(url);
+  return lines.join('\n');
+}
+/* ---------- 共有リンク（ログイン不要。チェック結果をURLの中に入れる） ----------
+   形式: 1バイト(版) + 4バイト(作成時刻・分) + [ev, own, ep] それぞれ「2バイト(ビット数) + ビット列」
+   ビットの位置は k の数字（e001 → 1番目, c197 → 197番目）。データが増えても古いリンクは壊れません。 */
+const SHARE_PREFIX = {ev: 'e', own: 'c', ep: 'c'};
+const maxNum = rows => rows.reduce((m, r) => Math.max(m, parseInt(String(r.k).slice(1), 10) || 0), 0);
+const shareSize = id => id === 'ev' ? maxNum(D.events) : maxNum(D.chars);
+function encodeShare(checks){
+  const parts = [1];
+  const mins = Math.floor(Date.now() / 60000);
+  parts.push((mins >>> 24) & 255, (mins >>> 16) & 255, (mins >>> 8) & 255, mins & 255);
+  for(const id of CHECK_IDS){
+    const n = shareSize(id), bytes = new Uint8Array(Math.ceil(n / 8));
+    checks[id].forEach(k => {
+      if(k[0] !== SHARE_PREFIX[id]) return;
+      const i = parseInt(k.slice(1), 10);
+      if(i >= 1 && i <= n){ const b = i - 1; bytes[b >> 3] |= 1 << (b & 7); }
+    });
+    parts.push((n >> 8) & 255, n & 255, ...bytes);
+  }
+  let bin = ''; parts.forEach(v => bin += String.fromCharCode(v));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeShare(code){
+  try{
+    const b64 = code.replace(/-/g, '+').replace(/_/g, '/'), pad = b64 + '==='.slice((b64.length + 3) % 4);
+    const bin = atob(pad), a = Array.from(bin, c => c.charCodeAt(0));
+    if(a[0] !== 1 || a.length < 5) return null;
+    const mins = ((a[1] << 24) | (a[2] << 16) | (a[3] << 8) | a[4]) >>> 0;
+    let p = 5; const checks = emptyChecks();
+    for(const id of CHECK_IDS){
+      if(p + 2 > a.length) return null;
+      const n = (a[p] << 8) | a[p + 1]; p += 2;
+      const len = Math.ceil(n / 8); if(p + len > a.length) return null;
+      for(let i = 0; i < n; i++) if(a[p + (i >> 3)] & (1 << (i & 7))) checks[id].add(SHARE_PREFIX[id] + String(i + 1).padStart(3, '0'));
+      p += len;
+    }
+    return {checks, at: mins * 60000};
+  }catch(e){ return null; }
+}
+const shareUrl = (checks, name) => location.origin + location.pathname + '#/s/' + encodeShare(checks) + (name ? '/' + encodeURIComponent(name) : '');
+const fmtDate = ms => { try{ return new Date(ms).toLocaleString('ja-JP', {dateStyle: 'medium', timeStyle: 'short'}); }catch(e){ return ''; } };
+
+async function copyText(text, okMsg){
+  try{ await navigator.clipboard.writeText(text); toast(okMsg || 'コピーしました'); return true; }
+  catch(_){
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(__){}
+    ta.remove(); toast(ok ? (okMsg || 'コピーしました') : 'コピーできませんでした。手動で選択してください'); return ok;
+  }
+}
+
+/* ---------- state ---------- */
+let mode = 'guest';             // 'guest' | 'cloud'
+let authUser = null, profile = null;
+let mine = emptyChecks();        // 自分のチェック
+let view = {checks: mine, ro: false, owner: null};
+const ui = {tab: 'events', vs: {events: {q: '', filters: {}, group: SEC.events.defGroup, collapsed: {}}, chars: {q: '', filters: {}, group: SEC.chars.defGroup, collapsed: {}}}};
+let saveFailed = false, sync = 'idle';
+
+/* ---------- 保存（ゲスト=ブラウザ / ログイン中=Supabase） ---------- */
+function loadGuest(){
+  try{ mine = deser(JSON.parse(localStorage.getItem(LS_KEY) || 'null')); }catch(e){ mine = emptyChecks(); }
+}
+function readLocalChecks(){ try{ return deser(JSON.parse(localStorage.getItem(LS_KEY) || 'null')); }catch(e){ return emptyChecks(); } }
+let localTimer = null, localPending = false;
+function writeLocal(){
+  clearTimeout(localTimer); localPending = false;
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(ser(mine))); if(saveFailed){ saveFailed = false; renderFoot(); } }
+  catch(e){ if(!saveFailed){ saveFailed = true; renderFoot(); } }
+}
+function saveLocal(){ localPending = true; clearTimeout(localTimer); localTimer = setTimeout(writeLocal, 250); }
+// ページを閉じる・再読み込みする直前にも必ず保存する
+const flushLocal = () => { if(mode === 'guest' && localPending) writeLocal(); };
+window.addEventListener('pagehide', flushLocal);
+document.addEventListener('visibilitychange', () => { if(document.hidden) flushLocal(); });
+const SYNC_TXT = {idle: '', pending: '未保存の変更があります…', saving: '保存中…', saved: '保存しました', error: '保存できませんでした。接続を確認してください'};
+function setSync(s){ sync = s; const el = $('sync'); if(el){ el.textContent = SYNC_TXT[s]; el.className = 'sync ' + s; } }
+let dirty = false, flushing = false, flushTimer = null;
+function markDirty(){ dirty = true; setSync('pending'); clearTimeout(flushTimer); flushTimer = setTimeout(flush, 900); }
+async function flush(){
+  if(mode !== 'cloud' || flushing || !dirty) return;
+  flushing = true; dirty = false; setSync('saving');
+  try{
+    const {error} = await sb.from('progress').upsert({user_id: authUser.id, checks: ser(mine), updated_at: new Date().toISOString()});
+    if(error) throw error;
+    setSync(dirty ? 'pending' : 'saved');
+  }catch(e){
+    dirty = true; setSync('error');
+    clearTimeout(flushTimer); flushTimer = setTimeout(flush, 8000);
+  }
+  flushing = false;
+  if(dirty && sync !== 'error') flush();
+}
+function persist(){ if(mode === 'cloud') markDirty(); else saveLocal(); }
+window.addEventListener('beforeunload', e => { if(mode === 'cloud' && dirty){ e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', async () => {
+  if(document.hidden){ flush(); return; }
+  // 別の端末で更新していた場合に備えて、戻ってきたときに最新を読み直す
+  if(mode === 'cloud' && !dirty && !flushing && view.checks === mine){
+    const r = await sb.from('progress').select('checks').eq('user_id', authUser.id).maybeSingle();
+    if(!r.error && r.data && !dirty){
+      const fresh = deser(r.data.checks);
+      if(JSON.stringify(ser(fresh)) !== JSON.stringify(ser(mine))){ mine = fresh; view = {checks: mine, ro: false, owner: null}; route(); }
+    }
+  }
+});
+
+/* ---------- 認証 ---------- */
+async function enterCloud(session){
+  authUser = session.user;
+  const p = await sb.from('profiles').select('*').eq('id', authUser.id).single();
+  if(p.error || !p.data){ toast('プロフィールを読み込めませんでした。しばらくしてからやり直してください。'); try{ await sb.auth.signOut(); }catch(_){} authUser = null; return false; }
+  const r = await sb.from('progress').select('checks').eq('user_id', authUser.id).maybeSingle();
+  if(r.error){ toast('チェック状態を読み込めませんでした。'); try{ await sb.auth.signOut(); }catch(_){} authUser = null; return false; }
+  profile = p.data; mode = 'cloud'; dirty = false; setSync('idle');
+  mine = deser(r.data && r.data.checks);
+  view = {checks: mine, ro: false, owner: null};
+  if(!location.hash || location.hash === '#/login') location.hash = '#/';
+  route();
+  if(countAny(readLocalChecks()) > 0) openMerge();
+  return true;
+}
+async function leaveCloud(){
+  await flush();
+  mode = 'guest'; authUser = null; profile = null; dirty = false; setSync('idle');
+  try{ await sb.auth.signOut(); }catch(e){}
+  loadGuest(); view = {checks: mine, ro: false, owner: null};
+  location.hash = '#/'; route();
+}
+
+/* ---------- ヘッダー・フッター ---------- */
+function renderHeader(){
+  let nav = '';
+  if(mode === 'cloud'){
+    nav = `<a class="navlink" href="#/">チェック</a><a class="navlink" href="#/me">マイページ</a><span class="who">@${esc(profile.username)}</span><button class="btn" data-act="logout">ログアウト</button>`;
+  } else if(cloudEnabled){
+    nav = `<button class="btn" data-act="login">ログイン</button><button class="btn primary" data-act="signup">新規登録</button>`;
+  }
+  $('hdr').innerHTML = `<div><h1><a href="#/">NIKKE チェックリスト</a></h1><p>イベントの既読と、ニケの所持・個人エピソードの既読をチェックできます。</p></div>
+    <div class="nav"><span id="sync" class="sync"></span>${nav}</div>`;
+  setSync(sync);
+}
+function renderFoot(){
+  let t = '';
+  if(mode === 'guest'){
+    if(saveFailed) t += `<div class="warn">このブラウザでは保存できません。ページを閉じるとチェックが消えます。</div>`;
+    t += `<div>チェックはこのブラウザの中だけに保存されています。${cloudEnabled ? 'ログインすると、別の端末でも続きから使え、結果を共有できます。' : ''}</div>`;
+  } else {
+    t += `<div>ログイン中のチェックは自動で保存されます。パスワードを忘れると再設定できないため、マイページの「バックアップ」で控えを取っておくと安心です。</div>`;
+  }
+  t += `<div>データ：${esc(D.updated || '')}（イベント${D.events.length}件・ニケ${D.chars.length}名）。非公式のファン制作ツールです。『勝利の女神：NIKKE』に関する名称・著作物は各権利者に帰属します。ゲーム内の画像は使用していません。</div>`;
+  $('foot').innerHTML = t;
+}
+
+/* ---------- ルーティング ---------- */
+let routeTok = 0;
+function route(){
+  const tok = ++routeTok;
+  renderHeader(); renderFoot();
+  const h = location.hash || '#/';
+  if(h.startsWith('#/u/')){ showProfile(decodeURIComponent(h.slice(4).split('/')[0] || ''), tok); return; }
+  if(h.startsWith('#/s/')){
+    const parts = h.slice(4).split('/');
+    const dec = decodeShare(parts[0] || '');
+    if(!dec){ $('main').innerHTML = `<div class="hero"><b>この共有リンクは読み取れませんでした</b><p>リンクが途中で切れていないか確認してください。</p><a class="btn primary" href="#/">チェックリストを開く</a></div>`; return; }
+    let name = ''; try{ name = decodeURIComponent(parts[1] || ''); }catch(_){}
+    view = {checks: dec.checks, ro: true, owner: {shared: true, name: name.slice(0, 30), at: dec.at}};
+    renderBoard(); return;
+  }
+  if(h === '#/me'){ renderMe(); return; }
+  view = {checks: mine, ro: false, owner: null};
+  renderBoard();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- チェック表 ---------- */
+function rowsOf(secKey){
+  const sec = SEC[secKey], s = ui.vs[secKey], q = s.q.trim().toLowerCase();
+  return sec.rows.filter(r => {
+    for(const c of sec.cols){ const f = s.filters[c.id]; if(f && (r[c.id] || '') !== f) return false; }
+    for(const c of sec.checks){ const f = s.filters[c.id]; if(f && (f === 'on') !== view.checks[c.id].has(r.k)) return false; }
+    if(q) return sec.cols.some(c => String(r[c.id] ?? '').toLowerCase().includes(q));
+    return true;
+  });
+}
+function renderBoard(){
+  const sec = SEC[ui.tab], s = ui.vs[ui.tab];
+  const ownerHead = view.ro && view.owner && view.owner.shared
+    ? `<div class="boardhead"><div><h2 class="who-h">${view.owner.name ? esc(view.owner.name) + ' さんのチェックリスト' : '共有されたチェックリスト'}</h2><div class="muted" style="font-size:12px">リンクを作った時点の結果です（${esc(fmtDate(view.owner.at))}）。最新とは限りません。</div></div><div class="actions"><a class="btn primary" href="#/">自分もチェックする</a></div></div>`
+    : view.ro && view.owner
+    ? `<div class="boardhead"><h2 class="who-h">${esc(view.owner.display_name || view.owner.username)} <span class="muted" style="font-weight:400;font-size:14px">@${esc(view.owner.username)} のチェックリスト</span></h2><div class="actions"><a class="btn primary" href="#/">自分もチェックする</a></div></div>`
+    : `<div class="boardhead"><span></span><div class="actions"><button class="btn" data-act="copy-result">結果をコピー</button><button class="btn primary" data-act="share">共有リンクを作る</button></div></div>`;
+  const tabs = Object.entries(SEC).map(([k, sc]) => {
+    const c0 = sc.checks[0];
+    return `<button class="stab" data-sec="${k}" aria-pressed="${k === ui.tab}">${esc(sc.label)}<small>${esc(c0.name)} ${countIn(k, c0.id, view.checks)}/${sc.rows.length}</small></button>`;
+  }).join('');
+  const filt = sec.cols.filter(c => c.type === 'select').map(c => {
+    const cur = s.filters[c.id] || '';
+    const opts = uniq(sec.rows.map(r => r[c.id])).map(o => `<option value="${esc(o)}"${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    return `<label>${esc(c.name)}<select data-f="${c.id}"><option value="">すべて</option>${opts}</select></label>`;
+  }).join('') + sec.checks.map(c => {
+    const cur = s.filters[c.id] || '';
+    return `<label>${esc(c.name)}<select data-f="${c.id}"><option value="">すべて</option><option value="on"${cur === 'on' ? ' selected' : ''}>済</option><option value="off"${cur === 'off' ? ' selected' : ''}>未</option></select></label>`;
+  }).join('');
+  const gsel = `<label>グループ分け<select id="groupBy"><option value="">なし</option>${sec.groups.map(g => `<option value="${g}"${s.group === g ? ' selected' : ''}>${esc(sec.cols.find(c => c.id === g).name)}</option>`).join('')}</select></label>`;
+  $('main').innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">
+    ${ownerHead}
+    <div class="stabs" role="group" aria-label="表示する一覧">${tabs}</div>
+    <div class="progress" id="prog"></div>
+    <div class="filters">
+      <label>検索<input type="search" id="q" value="${esc(s.q)}" placeholder="名前で検索"></label>
+      ${filt}${gsel}
+      <button class="btn" data-act="clear-filters">絞り込み解除</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablewrap" id="tbl"></div>
+  </div>`;
+  renderProgress(); renderTable();
+}
+function renderProgress(){
+  const sec = SEC[ui.tab], t = sec.rows.length;
+  $('prog').innerHTML = sec.checks.map(c => meterHtml(c.name, countIn(ui.tab, c.id, view.checks), t)).join('');
+  document.querySelectorAll('.stab').forEach(b => {
+    const k = b.dataset.sec, c0 = SEC[k].checks[0];
+    b.querySelector('small').textContent = `${c0.name} ${countIn(k, c0.id, view.checks)}/${SEC[k].rows.length}`;
+  });
+}
+function checkCell(c, r){
+  const on = view.checks[c.id].has(r.k);
+  if(view.ro) return `<td class="c-check" data-label="${esc(c.name)}"><span class="mark ${on ? 'yes' : 'no'}" aria-label="${on ? '済' : '未'}">${on ? '✓' : '—'}</span></td>`;
+  return `<td class="c-check" data-label="${esc(c.name)}"><label class="ck"><input type="checkbox" data-k="${r.k}" data-c="${c.id}" aria-label="${esc(r[SEC[ui.tab].cols.find(x => x.main).id])}の${esc(c.name)}"${on ? ' checked' : ''}></label></td>`;
+}
+function renderTable(){
+  const secKey = ui.tab, sec = SEC[secKey], s = ui.vs[secKey];
+  const el = $('tbl'); if(!el) return;
+  const rows = rowsOf(secKey);
+  const idx = new Map(sec.rows.map((r, i) => [r.k, i]));
+  $('count').textContent = rows.length === sec.rows.length ? `${sec.rows.length}件` : `${rows.length} / ${sec.rows.length}件を表示`;
+  if(!rows.length){ el.innerHTML = `<div class="empty">条件に合う項目がありません。</div>`; return; }
+  const nCols = sec.cols.length + sec.checks.length + 1;
+  const doneCol = sec.checks[sec.checks.length - 1];
+  const rowH = r => `<tr class="row${view.checks[doneCol.id].has(r.k) ? ' done' : ''}"><td class="n">${idx.get(r.k) + 1}</td>${
+    sec.cols.map(c => `<td class="${c.main ? 'name' : 'meta'}" data-label="${esc(c.name)}">${esc(r[c.id] || '')}</td>`).join('')}${
+    sec.checks.map(c => checkCell(c, r)).join('')}</tr>`;
+  const head = `<thead><tr><th class="n">#</th>${sec.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}${sec.checks.map(c => `<th class="c-check">${esc(c.name)}</th>`).join('')}</tr></thead>`;
+  let body = '';
+  if(s.group){
+    const groups = new Map();
+    rows.forEach(r => { const k = String(r[s.group] ?? ''); if(!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    for(const [k, rs] of groups){
+      const collapsed = !!s.collapsed[s.group + ':' + k];
+      const stat = sec.checks.map(c => `${esc(c.name)} ${rs.filter(r => view.checks[c.id].has(r.k)).length}/${rs.length}`).join(' ・ ');
+      body += `<tr class="group"><td colspan="${nCols}"><button class="gtoggle" data-act="toggle-group" data-key="${esc(s.group + ':' + k)}" aria-expanded="${!collapsed}"><span class="arrow">${collapsed ? '▸' : '▾'}</span>${esc(k || '（未設定）')}<span class="gc">${rs.length}件 ・ ${stat}</span></button></td></tr>`;
+      if(!collapsed) body += rs.map(rowH).join('');
+    }
+  } else body = rows.map(rowH).join('');
+  el.innerHTML = `<table>${head}<tbody>${body}</tbody></table>`;
+}
+
+/* ---------- マイページ ---------- */
+function renderMe(){
+  if(mode !== 'cloud'){
+    $('main').innerHTML = `<div class="hero"><b>マイページを見るにはログインしてください</b><p>ユーザー名とパスワードだけで登録できます。</p>
+      <div class="actions"><button class="btn" data-act="login">ログイン</button><button class="btn primary" data-act="signup">新規登録</button></div></div>`;
+    return;
+  }
+  const url = location.origin + location.pathname + '#/u/' + profile.username;
+  const cards = Object.entries(SEC).map(([k, sc]) => `<div class="mcard"><b>${esc(sc.label)}</b>${sc.checks.map(c => meterHtml(c.name, countIn(k, c.id, mine), sc.rows.length)).join('')}
+    <div><button class="btn" data-act="go-tab" data-sec="${k}">チェックする</button></div></div>`).join('');
+  const local = countAny(readLocalChecks()) > 0;
+  $('main').innerHTML = `
+    <h2 class="page-h">マイページ</h2>
+    <section class="sec"><h3>${esc(profile.display_name || profile.username)} <span class="muted" style="font-weight:400">@${esc(profile.username)}</span></h3>
+      <div class="cards">${cards}</div>
+      <div class="actions"><button class="btn" data-act="copy-result">結果をコピー（SNS投稿用）</button><button class="btn" data-act="share">共有リンクを作る（ログイン不要の閲覧用）</button></div>
+    </section>
+    <section class="sec"><h3>結果の公開</h3>
+      <p>公開にすると、ユーザー名・表示名とチェック結果が、URLを知っている誰でも見られます。非公開のままなら、自分だけが見られます。</p>
+      <label class="chk"><input type="checkbox" id="pubProfile"${profile.is_public ? ' checked' : ''}> チェック結果を公開する</label>
+      <div class="form-row"><label>表示名<input type="text" id="dispName" value="${esc(profile.display_name)}" maxlength="30"></label></div>
+      <div class="copyrow"><input id="pubUrl" readonly value="${esc(url)}" aria-label="公開URL"><button class="btn" data-act="copy-url">URLをコピー</button><a class="btn" href="#/u/${esc(profile.username)}">公開ページを見る</a></div>
+      <div class="msg" id="pmsg"></div>
+    </section>
+    <section class="sec"><h3>アカウント</h3>
+      <div class="form-row"><label>新しいパスワード（8文字以上）<input type="password" id="newPw" autocomplete="new-password"></label><button class="btn" data-act="change-pw">パスワードを変更</button></div>
+      <div class="actions"><button class="btn" data-act="backup">バックアップ・復元</button>${local ? `<button class="btn" data-act="merge">このブラウザのチェックを合算</button>` : ''}</div>
+      <div class="actions"><button class="btn danger" data-act="delete-account">アカウントを削除</button></div>
+      <div class="msg" id="amsg2"></div>
+    </section>`;
+}
+
+/* ---------- 公開ページ ---------- */
+async function showProfile(name, tok){
+  const main = $('main');
+  if(!cloudEnabled){ main.innerHTML = `<div class="hero"><b>公開ページは利用できません</b><p>この環境ではログイン機能が設定されていません。</p></div>`; return; }
+  main.innerHTML = `<div class="empty">読み込み中…</div>`;
+  const pr = await sb.from('profiles').select('*').eq('username', name.toLowerCase()).maybeSingle();
+  if(tok !== routeTok) return;
+  if(pr.error || !pr.data){ main.innerHTML = `<div class="hero"><b>このページは見つからないか、公開されていません</b><p><a href="#/">チェックリストへ戻る</a></p></div>`; return; }
+  const r = await sb.from('progress').select('checks').eq('user_id', pr.data.id).maybeSingle();
+  if(tok !== routeTok) return;
+  view = {checks: deser(r.data && r.data.checks), ro: true, owner: pr.data};
+  renderBoard();
+}
+
+/* ---------- 確認つきボタン ---------- */
+function arm(btn, armedLabel, run){
+  if(btn.dataset.armed){ run(); return; }
+  btn.dataset.armed = '1';
+  const old = btn.textContent; btn.textContent = armedLabel;
+  setTimeout(() => { if(btn.isConnected){ delete btn.dataset.armed; btn.textContent = old; } }, 3000);
+}
+
+/* ---------- イベント ---------- */
+document.addEventListener('click', async e => {
+  const sb2 = e.target.closest('[data-sec]');
+  if(sb2 && sb2.classList.contains('stab')){ ui.tab = sb2.dataset.sec; renderBoard(); return; }
+  const b = e.target.closest('[data-act]');
+  if(!b || $('overlay').contains(b)) return;
+  switch(b.dataset.act){
+    case 'login': openAuth('login'); break;
+    case 'signup': openAuth('signup'); break;
+    case 'logout': leaveCloud(); break;
+    case 'go-tab': ui.tab = b.dataset.sec; location.hash = '#/'; break;
+    case 'toggle-group': { const s = ui.vs[ui.tab], k = b.dataset.key; s.collapsed[k] = !s.collapsed[k]; renderTable(); break; }
+    case 'clear-filters': { const s = ui.vs[ui.tab]; s.q = ''; s.filters = {}; renderBoard(); break; }
+    case 'copy-result': {
+      const url = (mode === 'cloud' && profile.is_public) ? location.origin + location.pathname + '#/u/' + profile.username : '';
+      copyText(summaryText(mine, url), '結果をコピーしました'); break;
+    }
+    case 'copy-url': copyText($('pubUrl').value, 'URLをコピーしました'); break;
+    case 'share': openShare(); break;
+    case 'backup': openBackup(); break;
+    case 'merge': openMerge(); break;
+    case 'change-pw': {
+      const pw = $('newPw').value, m = $('amsg2');
+      if(pw.length < 8){ m.className = 'msg err'; m.textContent = 'パスワードは8文字以上にしてください。'; break; }
+      const r = await sb.auth.updateUser({password: pw});
+      if(r.error){ m.className = 'msg err'; m.textContent = 'パスワードを変更できませんでした。'; }
+      else { m.className = 'msg ok'; m.textContent = 'パスワードを変更しました。'; $('newPw').value = ''; }
+      break;
+    }
+    case 'delete-account':
+      arm(b, 'もう一度押すと完全に削除', async () => {
+        await flush();
+        const r = await sb.rpc('delete_my_account');
+        if(r.error){ $('amsg2').className = 'msg err'; $('amsg2').textContent = 'アカウントを削除できませんでした。'; return; }
+        mode = 'guest'; authUser = null; profile = null; dirty = false;
+        try{ await sb.auth.signOut(); }catch(_){}
+        loadGuest(); view = {checks: mine, ro: false, owner: null};
+        location.hash = '#/'; route(); toast('アカウントを削除しました');
+      });
+      break;
+  }
+});
+document.addEventListener('input', e => {
+  if(e.target.id === 'q'){ ui.vs[ui.tab].q = e.target.value; renderTable(); }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if($('overlay').contains(t)) return;
+  if(t.id === 'pubProfile' || t.id === 'dispName'){
+    const patch = t.id === 'pubProfile' ? {is_public: t.checked} : {display_name: t.value.trim().slice(0, 30)};
+    const r = await sb.from('profiles').update(patch).eq('id', authUser.id);
+    const m = $('pmsg');
+    if(r.error){ m.className = 'msg err'; m.textContent = '保存できませんでした。'; if(t.id === 'pubProfile') t.checked = !t.checked; return; }
+    Object.assign(profile, patch);
+    m.className = 'msg ok'; m.textContent = '保存しました。';
+    return;
+  }
+  if(t.dataset.f){ const s = ui.vs[ui.tab]; if(t.value) s.filters[t.dataset.f] = t.value; else delete s.filters[t.dataset.f]; renderTable(); return; }
+  if(t.id === 'groupBy'){ ui.vs[ui.tab].group = t.value; renderTable(); return; }
+  if(t.matches('input[type=checkbox][data-k]') && !view.ro){
+    const set = mine[t.dataset.c];
+    if(t.checked) set.add(t.dataset.k); else set.delete(t.dataset.k);
+    persist(); renderProgress(); renderTable();
+  }
+});
+
+/* ---------- モーダル ---------- */
+const ov = $('overlay'), mdl = $('modal');
+function openModal(title, body, foot){
+  mdl.innerHTML = `<div class="m-head"><h2>${title}</h2><button class="icon" data-m="close" aria-label="閉じる">✕</button></div><div class="m-body">${body}</div><div class="m-foot">${foot || ''}</div>`;
+  mdl.onclick = mdl.oninput = mdl.onchange = mdl.onkeydown = null;
+  ov.hidden = false;
+}
+function closeModal(){ ov.hidden = true; mdl.innerHTML = ''; mdl.onclick = mdl.oninput = mdl.onchange = mdl.onkeydown = null; }
+ov.addEventListener('click', e => { if(e.target === ov) closeModal(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !ov.hidden) closeModal(); });
+
+/* ログイン・新規登録 */
+function openAuth(tab){
+  if(!cloudEnabled) return;
+  const draw = (tabName, keep) => {
+    const su = tabName === 'signup';
+    openModal(su ? '新規登録' : 'ログイン', `
+      <div class="seg" role="group" aria-label="切り替え"><button data-tabsw="login" aria-pressed="${!su}">ログイン</button><button data-tabsw="signup" aria-pressed="${su}">新規登録</button></div>
+      <label class="l">ユーザー名<input class="fld" id="au" autocomplete="username" maxlength="20" autocapitalize="none" spellcheck="false" placeholder="半角英数字と_（3〜20文字）" value="${esc(keep || '')}"></label>
+      <label class="l">パスワード${su ? '（8文字以上）' : ''}<input class="fld" id="ap" type="password" autocomplete="${su ? 'new-password' : 'current-password'}"></label>
+      ${su ? `<label class="l">パスワード（確認）<input class="fld" id="ap2" type="password" autocomplete="new-password"></label>
+      <p>メールアドレスは不要です。パスワードを忘れると再設定できないため、安全な場所に控えてください。</p>` : ''}
+      <div class="msg" id="amsg" role="alert"></div>`,
+      `<button class="btn" data-m="close">キャンセル</button><button class="btn primary" data-go="${tabName}">${su ? '登録する' : 'ログイン'}</button>`);
+    mdl.onclick = e => {
+      if(e.target.closest('[data-m="close"]')) return closeModal();
+      const sw = e.target.closest('[data-tabsw]'); if(sw) return draw(sw.dataset.tabsw, ($('au') || {}).value);
+      if(e.target.closest('[data-go]')) go(tabName);
+    };
+    mdl.onkeydown = e => { if(e.key === 'Enter' && e.target.tagName === 'INPUT') go(tabName); };
+    const f = $('au'); if(f) f.focus();
+  };
+  const go = async kind => {
+    const m = $('amsg'), setM = (t, ok) => { m.className = 'msg ' + (ok ? 'ok' : 'err'); m.textContent = t; };
+    const u = ($('au').value || '').trim().toLowerCase(), p = $('ap').value;
+    if(!/^[a-z0-9_]{3,20}$/.test(u)) return setM('ユーザー名は半角英数字と_の3〜20文字にしてください。');
+    if(p.length < 8) return setM('パスワードは8文字以上にしてください。');
+    if(kind === 'signup' && p !== $('ap2').value) return setM('確認用のパスワードが一致しません。');
+    setM('処理中…', true);
+    const email = u + '@' + EMAIL_DOMAIN;
+    let res;
+    try{
+      res = kind === 'signup' ? await sb.auth.signUp({email, password: p, options: {data: {username: u}}}) : await sb.auth.signInWithPassword({email, password: p});
+    }catch(err){ return setM('通信に失敗しました。接続を確認してください。'); }
+    if(res.error){
+      const msg = String(res.error.message || '');
+      if(/already registered|already exists/i.test(msg)) return setM('このユーザー名はすでに使われています。');
+      if(/invalid login/i.test(msg)) return setM('ユーザー名またはパスワードが違います。');
+      if(/rate|too many|limit/i.test(msg)) return setM('しばらく待ってからやり直してください。');
+      return setM(kind === 'signup' ? '登録できませんでした。入力内容を確認してください。' : 'ログインできませんでした。');
+    }
+    if(!res.data || !res.data.session) return setM('登録は受け付けましたが、ログインを完了できませんでした。管理者の設定をご確認ください。');
+    closeModal();
+    await enterCloud(res.data.session);
+  };
+  draw(tab);
+}
+
+/* このブラウザのチェックをアカウントへ合算 */
+function openMerge(){
+  const local = readLocalChecks();
+  if(countAny(local) === 0){ toast('このブラウザに引き継げるチェックはありません'); return; }
+  const add = {ev: 0, own: 0, ep: 0};
+  for(const id of CHECK_IDS) local[id].forEach(k => { if(!mine[id].has(k)) add[id]++; });
+  openModal('このブラウザのチェックを引き継ぐ', `
+    <p>ログインする前にこのブラウザで付けたチェックが残っています。アカウントのチェックに合算します（すでに付いているチェックは外れません）。</p>
+    <p>追加される数：イベント既読 ${add.ev} ／ 所持 ${add.own} ／ 個人エピソード既読 ${add.ep}</p>
+    <label class="chk"><input type="checkbox" id="miDel" checked> 合算したあと、このブラウザのチェックを消去する</label>`,
+    `<button class="btn" data-m="close">あとで</button><button class="btn primary" data-a="go">合算する</button>`);
+  mdl.onclick = e => {
+    if(e.target.closest('[data-m="close"]')) return closeModal();
+    if(!e.target.closest('[data-a="go"]')) return;
+    mergeInto(mine, local); persist();
+    if($('miDel').checked){ try{ localStorage.removeItem(LS_KEY); }catch(_){} }
+    closeModal(); toast('チェックを合算しました'); route();
+  };
+}
+
+/* 共有リンク */
+function openShare(){
+  const defName = mode === 'cloud' ? (profile.display_name || '') : '';
+  openModal('共有リンクを作る', `
+    <p>今のチェック結果を、ログインなしで見られる閲覧専用のリンクにします。リンクを知っている人は誰でも見られます。</p>
+    <label class="l">名前（任意・リンクを開いた人に表示されます）<input class="fld" id="shName" maxlength="30" value="${esc(defName)}" placeholder="例：アリス"></label>
+    <label class="l">共有リンク<input class="fld" id="shUrl" readonly></label>
+    <p id="shLen"></p>
+    <p>チェックを変えたら、リンクを作り直してください（古いリンクには、作った時点の結果が残ります）。一度渡したリンクは取り消せません。</p>`,
+    `<button class="btn" data-m="close">閉じる</button><button class="btn" data-a="copytext">結果テキストごとコピー</button><button class="btn primary" data-a="copy">リンクをコピー</button>`);
+  const gen = () => { const u = shareUrl(mine, $('shName').value.trim()); $('shUrl').value = u; $('shLen').textContent = `リンクの長さ：${u.length}文字`; return u; };
+  gen();
+  mdl.oninput = e => { if(e.target.id === 'shName') gen(); };
+  mdl.onclick = e => {
+    if(e.target.closest('[data-m="close"]')) return closeModal();
+    const b = e.target.closest('[data-a]'); if(!b) return;
+    const u = gen();
+    if(b.dataset.a === 'copy') copyText(u, 'リンクをコピーしました');
+    if(b.dataset.a === 'copytext') copyText(summaryText(mine, u), '結果とリンクをコピーしました');
+  };
+}
+
+/* バックアップ・復元 */
+function openBackup(){
+  const text = JSON.stringify({app: 'nikke-checklist', version: 1, checks: ser(mine)});
+  openModal('バックアップ・復元', `
+    <h4>バックアップ</h4>
+    <p>今のチェック結果です。ファイルに保存するか、コピーして控えてください。</p>
+    <textarea id="bk" readonly aria-label="バックアップ">${esc(text)}</textarea>
+    <div class="actions"><button class="btn" data-a="save">ファイルに保存</button><button class="btn" data-a="copy">コピー</button></div>
+    <h4>復元</h4>
+    <p>控えを貼り付けるか、ファイルを選んでください。今のチェックに合算されます（外れるチェックはありません）。</p>
+    <textarea id="rs" placeholder="ここに貼り付け" aria-label="復元するテキスト"></textarea>
+    <input type="file" id="rsf" accept=".json,.txt" aria-label="ファイルを選択">
+    <div class="msg" id="bmsg"></div>`,
+    `<button class="btn" data-m="close">閉じる</button><button class="btn primary" data-a="restore">復元する</button>`);
+  const msg = (t, ok) => { $('bmsg').className = 'msg ' + (ok ? 'ok' : 'err'); $('bmsg').textContent = t; };
+  mdl.onchange = e => {
+    if(e.target.id !== 'rsf' || !e.target.files[0]) return;
+    const fr = new FileReader();
+    fr.onload = () => { $('rs').value = String(fr.result); msg('ファイルを読み込みました。', true); };
+    fr.onerror = () => msg('ファイルを読み込めませんでした。');
+    fr.readAsText(e.target.files[0]);
+  };
+  mdl.onclick = e => {
+    if(e.target.closest('[data-m="close"]')) return closeModal();
+    const b = e.target.closest('[data-a]'); if(!b) return;
+    if(b.dataset.a === 'copy') return copyText(text, 'コピーしました');
+    if(b.dataset.a === 'save'){
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+      a.download = `nikke-checklist-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      return;
+    }
+    if(b.dataset.a === 'restore'){
+      let o; try{ o = JSON.parse($('rs').value); }catch(_){ return msg('読み取れませんでした。控えのテキストをそのまま貼り付けてください。'); }
+      if(!o || o.app !== 'nikke-checklist' || !o.checks) return msg('このページのバックアップではありません。');
+      const inc = deser(o.checks);
+      if(countAny(inc) === 0) return msg('復元できるチェックがありません。');
+      mergeInto(mine, inc); persist(); closeModal(); toast('復元しました'); route();
+    }
+  };
+}
+
+/* ---------- 起動 ---------- */
+(async function boot(){
+  loadGuest();
+  if(cloudEnabled){
+    try{
+      const {data} = await sb.auth.getSession();
+      if(data && data.session){ if(await enterCloud(data.session)) return; }
+    }catch(e){}
+    sb.auth.onAuthStateChange(ev => {
+      if(ev === 'SIGNED_OUT' && mode === 'cloud'){
+        setTimeout(() => { mode = 'guest'; authUser = null; profile = null; loadGuest(); view = {checks: mine, ro: false, owner: null}; route(); toast('ログアウトされました'); }, 0);
+      }
+    });
+  }
+  route();
+})();
+</script>
+</body>
+</html>
